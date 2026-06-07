@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>말랑말랑 동물 테트리스 🐱🐰</title>
+    
+    <!-- Google Fonts: Jua (귀여운 한글) & Outfit (세련된 영문/숫자) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    
+    <!-- CSS 파일 연결 -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Firebase SDK Compat CDN (최소 크기 유지 및 간편 설정용) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    
+    <!-- Firebase 설정 파일 -->
+    <script src="firebase-config.js"></script>
+</head>
+<body>
+    <!-- 귀여운 둥둥 움직이는 배경 요소 -->
+    <div class="bg-bubble b1">🐰</div>
+    <div class="bg-bubble b2">🐱</div>
+    <div class="bg-bubble b3">🐾</div>
+    <div class="bg-bubble b4">🥕</div>
+    <div class="bg-bubble b5">🐟</div>
+    <div class="bg-bubble b6">🌟</div>
+
+    <div class="app-container">
+        <!-- 1. 닉네임 입력 및 메인 화면 -->
+        <section id="screen-nickname" class="screen active">
+            <div class="card glassmorphism main-card">
+                <div class="logo-container">
+                    <span class="logo-emoji">🐱✨🐰</span>
+                    <h1 class="logo-title">말랑말랑<br>동물 테트리스</h1>
+                </div>
+                
+                <p class="subtitle">귀여운 동물 친구들과 함께 신나는 블록 쌓기!</p>
+                
+                <div class="input-group">
+                    <label for="player-nickname">너의 닉네임을 알려줘!</label>
+                    <input type="text" id="player-nickname" placeholder="귀여운토끼 (최대 8자)" maxlength="8" autocomplete="off">
+                </div>
+                
+                <div class="btn-group-vertical">
+                    <button id="btn-start" class="btn btn-primary btn-large">🐾 게임 시작하기</button>
+                    <button id="btn-instructions-trigger" class="btn btn-secondary">📖 게임 방법 설명</button>
+                </div>
+                
+                <div class="firebase-status" id="fb-status-badge">
+                    <span class="status-dot red"></span>
+                    <span class="status-text">로컬 저장소 모드</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. 게임 방법 설명 모달 (화면 전환 없이 뜸) -->
+        <div id="modal-instructions" class="modal">
+            <div class="modal-content glassmorphism">
+                <span class="modal-close" id="btn-instructions-close">&times;</span>
+                <h2>🎮 게임 방법 설명</h2>
+                <div class="instructions-body">
+                    <div class="inst-section">
+                        <h3>🌈 게임의 규칙</h3>
+                        <p>블록을 쌓아 <strong>한 줄을 가득 채우면</strong> 줄이 사라지고 점수를 얻어요!<br>블록이 맨 위까지 쌓이기 전에 최대한 많은 점수를 획득하세요.</p>
+                    </div>
+                    
+                    <div class="inst-section">
+                        <h3>⏱️ 시간 제한 (3분)</h3>
+                        <p>게임 시간은 딱 <strong>3분(180초)</strong> 동안만 주어집니다! 제한 시간 내에 최고 점수를 기록해 랭킹에 도전해 보세요.</p>
+                    </div>
+
+                    <div class="inst-section">
+                        <h3>⌨️ 키보드 조작 방법</h3>
+                        <div class="control-grid">
+                            <div><kbd>←</kbd> <kbd>→</kbd></div><span>블록 왼쪽/오른쪽 이동</span>
+                            <div><kbd>↑</kbd> 또는 <kbd>X</kbd></div><span>블록 돌리기 (오른쪽 회전)</span>
+                            <div><kbd>Z</kbd></div><span>블록 돌리기 (왼쪽 회전)</span>
+                            <div><kbd>↓</kbd></div><span>소프트 드롭 (천천히 빨리 내리기)</span>
+                            <div><kbd>Space</kbd></div><span>하드 드롭 (바로 맨 밑으로 내리기)</span>
+                            <div><kbd>C</kbd> 또는 <kbd>Shift</kbd></div><span>블록 홀드 (킵해두기)</span>
+                            <div><kbd>P</kbd> 또는 <kbd>Esc</kbd></div><span>게임 일시정지 / 해제</span>
+                        </div>
+                    </div>
+                    
+                    <div class="inst-section">
+                        <h3>📱 스마트폰/태블릿 조작</h3>
+                        <p>화면 아랫부분의 동글동글한 방향 버튼을 누르면 누구나 손쉽게 할 수 있어요!</p>
+                    </div>
+                </div>
+                <button id="btn-modal-ok" class="btn btn-primary">확인 완료!</button>
+            </div>
+        </div>
+
+        <!-- 3. 게임 플레이 화면 -->
+        <section id="screen-game" class="screen">
+            <div class="game-layout">
+                <!-- 왼쪽/메인: 게임판 -->
+                <div class="board-area glassmorphism">
+                    <canvas id="game-canvas"></canvas>
+                    
+                    <!-- 일시정지 오버레이 -->
+                    <div id="pause-overlay" class="overlay-screen hidden">
+                        <div class="overlay-content">
+                            <h2>⏸️ 일시정지</h2>
+                            <p>잠시 쉬어가는 중이에요.</p>
+                            <button id="btn-resume" class="btn btn-primary">계속하기</button>
+                        </div>
+                    </div>
+
+                    <!-- 준비(카운트다운) 오버레이 -->
+                    <div id="countdown-overlay" class="overlay-screen hidden">
+                        <div class="countdown-num" id="countdown-text">3</div>
+                    </div>
+                </div>
+
+                <!-- 오른쪽: 정보 패널 -->
+                <div class="side-panel">
+                    <!-- 닉네임 배지 -->
+                    <div class="panel-card nickname-badge glassmorphism">
+                        <span id="game-player-name">귀여운 토끼</span>
+                    </div>
+
+                    <!-- 다음 블록 -->
+                    <div class="panel-card next-card glassmorphism">
+                        <h3>NEXT</h3>
+                        <canvas id="next-canvas" width="100" height="100"></canvas>
+                    </div>
+
+                    <!-- 홀드 블록 -->
+                    <div class="panel-card hold-card glassmorphism">
+                        <h3>HOLD</h3>
+                        <canvas id="hold-canvas" width="100" height="100"></canvas>
+                    </div>
+
+                    <!-- 점수 & 남은 시간 정보 -->
+                    <div class="panel-card stats-card glassmorphism">
+                        <div class="stat-item">
+                            <span class="stat-label">⏳ 남은 시간</span>
+                            <span class="stat-value highlight" id="timer-val">03:00</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">⭐️ 점수</span>
+                            <span class="stat-value" id="score-val">000,000</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">🧹 지운 줄</span>
+                            <span class="stat-value" id="lines-val">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">📈 레벨</span>
+                            <span class="stat-value" id="level-val">1</span>
+                        </div>
+                    </div>
+
+                    <!-- 일시정지 버튼 -->
+                    <button id="btn-pause-toggle" class="btn btn-secondary font-jua">⏸️ 일시정지</button>
+                </div>
+            </div>
+
+            <!-- 하단: 모바일용 터치 패널 (데스크톱에서는 숨길 수 있게 미디어쿼리 처리) -->
+            <div class="mobile-controls-panel">
+                <div class="touch-row">
+                    <button id="ctrl-hold" class="ctrl-btn round font-jua">HOLD</button>
+                    <button id="ctrl-rotate-ccw" class="ctrl-btn round font-jua">🔄 L</button>
+                    <button id="ctrl-rotate-cw" class="ctrl-btn round font-jua">🔄 R</button>
+                </div>
+                <div class="touch-dpad">
+                    <div></div>
+                    <button id="ctrl-hard-drop" class="ctrl-btn dpad-btn up">⚡</button>
+                    <div></div>
+                    <button id="ctrl-left" class="ctrl-btn dpad-btn left">◀</button>
+                    <div class="dpad-center">🎮</div>
+                    <button id="ctrl-right" class="ctrl-btn dpad-btn right">▶</button>
+                    <div></div>
+                    <button id="ctrl-soft-drop" class="ctrl-btn dpad-btn down">▼</button>
+                    <div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 게임 오버 및 랭킹 화면 -->
+        <section id="screen-game-over" class="screen">
+            <div class="card glassmorphism game-over-card">
+                <div class="game-over-header">
+                    <span class="game-over-emoji animate-bounce">🐰🎉</span>
+                    <h2 class="game-over-title">타임오버!</h2>
+                    <p class="game-over-subtitle">수고했어! 아주 잘했단다!</p>
+                </div>
+
+                <div class="final-score-box">
+                    <div class="final-score-title">최종 점수</div>
+                    <div class="final-score-val" id="final-score">1,250</div>
+                </div>
+
+                <!-- 랭킹 리더보드 -->
+                <div class="leaderboard-section">
+                    <h3>🏆 명예의 전당 (Top 10)</h3>
+                    <div class="leaderboard-container">
+                        <table class="leaderboard-table">
+                            <thead>
+                                <tr>
+                                    <th>등수</th>
+                                    <th>닉네임</th>
+                                    <th>점수</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-body">
+                                <!-- JS로 랭킹 정보 동적 생성 -->
+                                <tr><td colspan="3" class="loading">점수판을 불러오는 중...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="btn-group-horizontal">
+                    <button id="btn-replay" class="btn btn-primary btn-large font-jua">🔄 다시 도전하기</button>
+                    <button id="btn-home" class="btn btn-secondary font-jua">🏠 처음으로</button>
+                </div>
+            </div>
+        </section>
+    </div>
+    
+    <!-- 오디오 활성화 토글 (브라우저 정책에 맞춰 사용자 최초 클릭 시 활성화하기 위함) -->
+    <div id="audio-toggle" class="audio-control muted" title="음향 켜기/끄기">🔇</div>
+
+    <!-- 게임 로직 스크립트 연결 -->
+    <script src="game.js"></script>
+</body>
+</html>
